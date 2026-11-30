@@ -22,6 +22,8 @@ const { StreamServer } = require('../build/lib/stream-server');
 const { findFfmpeg } = require('../build/lib/installer');
 
 const silent = { info() {}, warn() {}, debug() {}, error() {} };
+/** The timers of Node.js instead of the timers of the adapter */
+const timers = { setTimeout, clearTimeout, setInterval, clearInterval };
 const S16LE = 3;
 const FLOAT32LE = 5;
 const STEREO_MAP = [1, 2];
@@ -310,7 +312,7 @@ describe('pulse server', function () {
 
     beforeEach(async () => {
         dir = mkdtempSync(join(tmpdir(), 'pulse-test-'));
-        server = new PulseServer(join(dir, 'run'), silent, reason => assert.fail(reason));
+        server = new PulseServer(join(dir, 'run'), silent, reason => assert.fail(reason), timers);
         pcm = [];
         collect = chunk => pcm.push(chunk);
         server.on('pcm', collect);
@@ -661,26 +663,42 @@ describe('pulse server', function () {
     });
 
     it('has an environment that keeps Soloist away from the audio of the host', () => {
-        const before = { PIPEWIRE_REMOTE: process.env.PIPEWIRE_REMOTE, DBUS: process.env.DBUS_SESSION_BUS_ADDRESS };
-        process.env.PIPEWIRE_REMOTE = 'x';
-        process.env.DBUS_SESSION_BUS_ADDRESS = 'y';
-        const env = server.env;
-        assert.equal(env.PIPEWIRE_REMOTE, undefined);
-        assert.equal(env.DBUS_SESSION_BUS_ADDRESS, undefined);
-        assert.ok(env.PULSE_SERVER.startsWith('unix:'));
-        assert.equal(env.PIPEWIRE_RUNTIME_DIR, env.XDG_RUNTIME_DIR);
-        assert.ok(env.PULSE_COOKIE.startsWith(env.XDG_RUNTIME_DIR));
-        restoreEnv('PIPEWIRE_REMOTE', before.PIPEWIRE_REMOTE);
-        restoreEnv('DBUS_SESSION_BUS_ADDRESS', before.DBUS);
+        const env = envOf(server.envArgs);
+        assert.deepEqual(env.unset, ['PIPEWIRE_REMOTE', 'DBUS_SESSION_BUS_ADDRESS']);
+        assert.ok(env.set.PULSE_SERVER.startsWith('unix:'));
+        assert.equal(env.set.PIPEWIRE_RUNTIME_DIR, env.set.XDG_RUNTIME_DIR);
+        assert.ok(env.set.PULSE_COOKIE.startsWith(env.set.XDG_RUNTIME_DIR));
+    });
+
+    it('has an environment that env really applies', function () {
+        if (process.platform === 'win32') {
+            this.skip();
+        }
+        const res = spawnSync('env', [...server.envArgs, 'env'], {
+            env: { ...process.env, PIPEWIRE_REMOTE: 'x', DBUS_SESSION_BUS_ADDRESS: 'y', KEEP_ME: 'z' },
+            encoding: 'utf8',
+        });
+        assert.equal(res.status, 0, res.stderr);
+        const lines = res.stdout.split('\n');
+        assert.ok(lines.includes('KEEP_ME=z'), 'the rest of the environment is kept');
+        assert.ok(!lines.some(l => l.startsWith('PIPEWIRE_REMOTE=') || l.startsWith('DBUS_SESSION_BUS_ADDRESS=')));
+        assert.ok(lines.some(l => l.startsWith('PULSE_SERVER=unix:')));
     });
 });
 
-function restoreEnv(name, value) {
-    if (value === undefined) {
-        delete process.env[name];
-    } else {
-        process.env[name] = value;
+/** Splits the arguments for env into the variables it removes and the ones it sets. */
+function envOf(args) {
+    const unset = [];
+    const set = {};
+    for (let i = 0; i < args.length; i++) {
+        if (args[i] === '-u') {
+            unset.push(args[++i]);
+        } else {
+            const eq = args[i].indexOf('=');
+            set[args[i].slice(0, eq)] = args[i].slice(eq + 1);
+        }
     }
+    return { unset, set };
 }
 
 function readLatencyReply(t) {
@@ -715,7 +733,7 @@ describe('stream server with ffmpeg-static', function () {
     /** Sends one second of a sine, then decodes what the HTTP client received and returns its peak. */
     async function roundtrip(format, port) {
         const source = new EventEmitter();
-        const stream = new StreamServer({ port, format, ffmpeg, source, sampleRate: SINK_RATE, channels: 2 }, silent, () => {});
+        const stream = new StreamServer({ port, format, ffmpeg, source, sampleRate: SINK_RATE, channels: 2 }, silent, () => {}, timers);
         await stream.start();
 
         const chunks = [];
@@ -773,7 +791,7 @@ describe('stream server with ffmpeg-static', function () {
     it('answers 404 and HEAD without starting an encoder', async () => {
         const port = 18199;
         const source = new EventEmitter();
-        const stream = new StreamServer({ port, format: 'mp3', ffmpeg, source, sampleRate: SINK_RATE, channels: 2 }, silent, () => {});
+        const stream = new StreamServer({ port, format: 'mp3', ffmpeg, source, sampleRate: SINK_RATE, channels: 2 }, silent, () => {}, timers);
         await stream.start();
         const status = (method, path) =>
             new Promise((resolve, reject) => {
@@ -793,7 +811,7 @@ describe('stream server with ffmpeg-static', function () {
     it('delivers the first audio quickly, players give up on a silent connection', async () => {
         const port = 18201;
         const source = new EventEmitter();
-        const stream = new StreamServer({ port, format: 'mp3', ffmpeg, source, sampleRate: SINK_RATE, channels: 2 }, silent, () => {});
+        const stream = new StreamServer({ port, format: 'mp3', ffmpeg, source, sampleRate: SINK_RATE, channels: 2 }, silent, () => {}, timers);
         await stream.start();
         const timer = setInterval(() => source.emit('pcm', Buffer.alloc(882 * 4)), 20);
         const start = Date.now();
@@ -835,6 +853,7 @@ describe('stream server with ffmpeg-static', function () {
             { port, format: 'mp3', ffmpeg: join(tmpdir(), 'no-such-ffmpeg'), source, sampleRate: SINK_RATE, channels: 2 },
             { ...silent, error: msg => errors.push(msg) },
             () => {},
+            timers,
         );
         await stream.start();
         await new Promise(resolve => {
@@ -869,7 +888,7 @@ describe('real libpulse', function () {
 
     beforeEach(async () => {
         dir = mkdtempSync(join(tmpdir(), 'pulse-real-'));
-        server = new PulseServer(join(dir, 'run'), silent, reason => assert.fail(reason));
+        server = new PulseServer(join(dir, 'run'), silent, reason => assert.fail(reason), timers);
     });
 
     afterEach(async () => {
@@ -882,14 +901,15 @@ describe('real libpulse', function () {
         const out = [];
         server.on('pcm', c => out.push(c));
         await server.start(process.platform === 'win32' ? { port: 0, host: '127.0.0.1' } : undefined);
-        const env =
+        const pacatArgs = ['--playback', '--raw', '--format=s16le', '--rate=44100', '--channels=2', ...args];
+        // like Soloist: started by env with the arguments of the server
+        const child =
             process.platform === 'win32'
-                ? { ...process.env, PULSE_SERVER: `tcp:127.0.0.1:${server.address.port}` }
-                : server.env;
-        const child = spawn(pacat, ['--playback', '--raw', '--format=s16le', '--rate=44100', '--channels=2', ...args], {
-            env,
-            stdio: ['pipe', 'inherit', 'pipe'],
-        });
+                ? spawn(pacat, pacatArgs, {
+                      env: { ...process.env, PULSE_SERVER: `tcp:127.0.0.1:${server.address.port}` },
+                      stdio: ['pipe', 'inherit', 'pipe'],
+                  })
+                : spawn('env', [...server.envArgs, pacat, ...pacatArgs], { stdio: ['pipe', 'inherit', 'pipe'] });
         let stderr = '';
         child.stderr.on('data', d => (stderr += d));
         child.stdin.end(data);

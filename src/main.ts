@@ -21,6 +21,7 @@ import { PulseServer, SINK_CHANNELS, SINK_RATE } from './lib/pulse-server';
 import { EXIT_EXPIRED, initialVolume, Soloist, type SoloistEntity } from './lib/soloist';
 import { CHANNELS, STATES } from './lib/states';
 import { StreamServer } from './lib/stream-server';
+import type { Timers } from './lib/timers';
 
 const DAY = 24 * 3600 * 1000;
 /** Start updating this many days before the build expires. */
@@ -44,12 +45,12 @@ class SpotifyConnect extends utils.Adapter {
     /** Folder of the private glibc, null if the system glibc is new enough */
     private runtime: string | null = null;
     private soloistVer: SoloistVersion | null = null;
-    private updateTimer?: NodeJS.Timeout;
-    private restartTimer?: NodeJS.Timeout;
-    private audioOkTimer?: NodeJS.Timeout;
-    private audioRestartTimer?: NodeJS.Timeout;
-    private stopTimer?: NodeJS.Timeout;
-    private noAudioTimer?: NodeJS.Timeout;
+    private updateTimer?: ioBroker.Timeout;
+    private restartTimer?: ioBroker.Timeout;
+    private audioOkTimer?: ioBroker.Timeout;
+    private audioRestartTimer?: ioBroker.Timeout;
+    private stopTimer?: ioBroker.Timeout;
+    private noAudioTimer?: ioBroker.Timeout;
     private elapsedTimer: ioBroker.Interval | undefined;
     private readonly clock = new PlaybackClock();
     private elapsed = -1;
@@ -58,6 +59,16 @@ class SpotifyConnect extends utils.Adapter {
     private pendingRestart = false;
     private unloading = false;
     private streamUrl = '';
+    /**
+     * The timers of the adapter for Soloist, stream and PulseAudio server. While stopping, they start no new timers:
+     * e.g. the players that disconnect after "stop" would start the idle timer of the stream.
+     */
+    private readonly timers: Timers = {
+        setTimeout: (callback, ms) => (this.unloading ? undefined : this.setTimeout(callback, ms)),
+        clearTimeout: timer => this.clearTimeout(timer),
+        setInterval: (callback, ms) => (this.unloading ? undefined : this.setInterval(callback, ms)),
+        clearInterval: timer => this.clearInterval(timer),
+    };
     private status = 'idle';
     private active = false;
     private loggedIn = false;
@@ -120,7 +131,7 @@ class SpotifyConnect extends utils.Adapter {
             this.log.error(
                 'ffmpeg is not available: the download of ffmpeg-static failed and it could not be installed with apt-get. Please run: sudo apt-get install ffmpeg. Retrying in 1 hour.',
             );
-            this.restartTimer = this.setTimeout(() => this.restartAdapter(), 3600_000) as any;
+            this.restartTimer = this.setTimeout(() => this.restartAdapter(), 3600_000);
             return;
         }
         this.log.debug(`Using ffmpeg: ${ffmpeg}`);
@@ -138,7 +149,7 @@ class SpotifyConnect extends utils.Adapter {
                 `Cannot install a newer glibc for Spotify Soloist: ${(e as Error).message}. Retrying in 1 hour.`,
             );
             await this.setState('info.updateError', (e as Error).message, true);
-            this.restartTimer = this.setTimeout(() => this.restartAdapter(), 3600_000) as any;
+            this.restartTimer = this.setTimeout(() => this.restartAdapter(), 3600_000);
             return;
         }
         this.soloistVer = await getVersion(this.binary, this.runtime);
@@ -148,7 +159,7 @@ class SpotifyConnect extends utils.Adapter {
             } catch (e) {
                 this.log.error(`Cannot install Spotify Soloist: ${(e as Error).message}. Retrying in 1 hour.`);
                 await this.setState('info.updateError', (e as Error).message, true);
-                this.restartTimer = this.setTimeout(() => this.restartAdapter(), 3600_000) as any;
+                this.restartTimer = this.setTimeout(() => this.restartAdapter(), 3600_000);
                 return;
             }
         }
@@ -158,7 +169,12 @@ class SpotifyConnect extends utils.Adapter {
         try {
             // folder of the PipeWire configuration of older versions
             await fs.rm(join(dataDir, 'config'), { recursive: true, force: true });
-            this.pulse = new PulseServer(join(dataDir, 'run'), this.log, reason => void this.onAudioFailure(reason));
+            this.pulse = new PulseServer(
+                join(dataDir, 'run'),
+                this.log,
+                reason => void this.onAudioFailure(reason),
+                this.timers,
+            );
             await this.pulse.start();
 
             this.stream = new StreamServer(
@@ -172,6 +188,7 @@ class SpotifyConnect extends utils.Adapter {
                 },
                 this.log,
                 n => void this.setState('stream.clients', n, true),
+                this.timers,
             );
             await this.stream.start();
         } catch (e) {
@@ -182,7 +199,7 @@ class SpotifyConnect extends utils.Adapter {
         this.audioOkTimer = this.setTimeout(
             () => void fs.rm(this.audioFailureFile(), { force: true }).catch(() => undefined),
             AUDIO_STABLE_MS,
-        ) as any;
+        );
         this.streamUrl = `http://${c.streamHost || this.detectHost()}:${c.streamPort || 8097}${this.stream.path}`;
         await this.setState('stream.url', this.streamUrl, true);
         this.log.info(`Players will receive ${this.streamUrl}`);
@@ -219,13 +236,13 @@ class SpotifyConnect extends utils.Adapter {
 
     private scheduleUpdateCheck(delay: number): void {
         if (this.updateTimer) {
-            clearTimeout(this.updateTimer);
+            this.clearTimeout(this.updateTimer);
         }
         this.updateTimer = this.setTimeout(async () => {
             await this.checkUpdate(false);
             // check more often when expiry is near, the boat may be offline for a while
             this.scheduleUpdateCheck(this.daysLeft() <= UPDATE_FROM_DAYS ? 6 * 3600_000 : DAY);
-        }, delay) as any;
+        }, delay);
     }
 
     /** Downloads a newer Soloist build if Spotify offers one. Returns true if a new binary was installed. */
@@ -303,9 +320,10 @@ class SpotifyConnect extends utils.Adapter {
                 wsPort: this.config.apiPort || 9090,
                 initialVolume: initialVolume(volume?.val),
                 verbose: this.log.level === 'debug' || this.log.level === 'silly',
-                env: this.pulse.env,
+                envArgs: this.pulse.envArgs,
             },
             this.log,
+            this.timers,
         );
         this.soloist = s;
         s.on('message', msg => void this.onApiMessage(msg));
@@ -329,7 +347,7 @@ class SpotifyConnect extends utils.Adapter {
             } else {
                 this.log.warn(`Soloist exited with code ${code}, restarting in ${this.restartDelay / 1000}s`);
             }
-            this.restartTimer = this.setTimeout(() => void this.startSoloist(), this.restartDelay) as any;
+            this.restartTimer = this.setTimeout(() => void this.startSoloist(), this.restartDelay);
             this.restartDelay = Math.min(this.restartDelay * 2, 300_000);
         });
         s.start();
@@ -348,7 +366,7 @@ class SpotifyConnect extends utils.Adapter {
         if (this.unloading || this.audioRestartTimer) {
             return;
         }
-        this.audioRestartTimer = this.setTimeout(() => this.restartAdapter(), AUDIO_RETRY_MAX_MS) as any;
+        this.audioRestartTimer = this.setTimeout(() => this.restartAdapter(), AUDIO_RETRY_MAX_MS);
         let count = 0;
         try {
             count = JSON.parse(await fs.readFile(this.audioFailureFile(), 'utf8')).count || 0;
@@ -361,7 +379,7 @@ class SpotifyConnect extends utils.Adapter {
         this.log.error(`${reason}. Restarting adapter in ${Math.round(delay / 1000)}s (failure ${count})`);
         await this.setState('info.updateError', reason, true);
         if (this.audioOkTimer) {
-            clearTimeout(this.audioOkTimer);
+            this.clearTimeout(this.audioOkTimer);
             this.audioOkTimer = undefined;
         }
         const pulse = this.pulse;
@@ -369,8 +387,8 @@ class SpotifyConnect extends utils.Adapter {
         await this.soloist?.stop();
         await this.stream?.stop();
         await pulse?.stop();
-        clearTimeout(this.audioRestartTimer);
-        this.audioRestartTimer = this.setTimeout(() => this.restartAdapter(), delay) as any;
+        this.clearTimeout(this.audioRestartTimer);
+        this.audioRestartTimer = this.setTimeout(() => this.restartAdapter(), delay);
     }
 
     private restartAdapter(): void {
@@ -522,7 +540,7 @@ class SpotifyConnect extends utils.Adapter {
         const shouldPlay = active && (this.status === 'playing' || this.status === 'buffering');
         if (shouldPlay) {
             if (this.stopTimer) {
-                clearTimeout(this.stopTimer);
+                this.clearTimeout(this.stopTimer);
                 this.stopTimer = undefined;
             }
             if (!this.targetsPlaying) {
@@ -536,7 +554,7 @@ class SpotifyConnect extends utils.Adapter {
                 this.stopTimer = undefined;
                 this.targetsPlaying = false;
                 await this.sendToTargets('stop');
-            }, sec * 1000) as any;
+            }, sec * 1000);
         }
         this.restartSoloistIfIdle();
     }
@@ -555,7 +573,7 @@ class SpotifyConnect extends utils.Adapter {
                     'Soloist reports playback but sends no audio. Please set the log level to debug and check its output.',
                 );
             }
-        }, NO_AUDIO_WARNING_MS) as any;
+        }, NO_AUDIO_WARNING_MS);
     }
 
     private async sendToTargets(value: string): Promise<void> {
@@ -711,7 +729,7 @@ class SpotifyConnect extends utils.Adapter {
             this.audioRestartTimer,
         ]) {
             if (t) {
-                clearTimeout(t);
+                this.clearTimeout(t);
             }
         }
         if (this.targetsPlaying) {
@@ -723,15 +741,12 @@ class SpotifyConnect extends utils.Adapter {
         await this.pulse?.stop();
     }
 
+    /** js-controller ends the instance after common.stopTimeout, also if the cleanup hangs */
     private onUnload(callback: () => void): void {
         this.unloading = true;
-        const done = setTimeout(callback, 4000);
         void this.cleanup()
             .catch(() => undefined)
-            .finally(() => {
-                clearTimeout(done);
-                callback();
-            });
+            .finally(callback);
     }
 }
 

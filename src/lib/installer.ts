@@ -318,12 +318,12 @@ export async function aptInstall(pkg: string, log: InstallerLog): Promise<void> 
         throw new Error('This adapter currently supports Linux only');
     }
     log.info(`Installing missing package: ${pkg}`);
-    const env = { ...process.env, DEBIAN_FRONTEND: 'noninteractive' };
+    // no DEBIAN_FRONTEND: sudo resets the environment. Without a terminal, debconf takes the defaults anyway.
     const install = ['-n', 'apt-get', 'install', '-y', '--no-install-recommends', pkg];
-    let res = await run('sudo', install, { env });
+    let res = await run('sudo', install);
     if (res.code !== 0 && /Unable to locate|has no installation candidate/i.test(res.stderr + res.stdout)) {
-        await run('sudo', ['-n', 'apt-get', 'update'], { env });
-        res = await run('sudo', install, { env });
+        await run('sudo', ['-n', 'apt-get', 'update']);
+        res = await run('sudo', install);
     }
     if (res.code !== 0) {
         log.warn(`apt-get failed: ${(res.stderr || res.stdout).trim().split('\n').slice(-3).join(' ')}`);

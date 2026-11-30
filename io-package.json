@@ -71,19 +71,42 @@
       "0.1.0": {
         "en": "initial release",
         "de": "Erstveröffentlichung",
-        "ru": "первый выпуск"
+        "ru": "первый выпуск",
+        "pt": "versão inicial",
+        "nl": "eerste release",
+        "fr": "version initiale",
+        "it": "versione iniziale",
+        "es": "versión inicial",
+        "pl": "pierwsze wydanie",
+        "uk": "перший випуск",
+        "zh-cn": "首次发布"
       }
     },
-    "title": "Spotify Connect",
     "titleLang": {
       "en": "Spotify Connect",
       "de": "Spotify Connect",
-      "ru": "Spotify Connect"
+      "ru": "Spotify Connect",
+      "pt": "Spotify Connect",
+      "nl": "Spotify Connect",
+      "fr": "Spotify Connect",
+      "it": "Spotify Connect",
+      "es": "Spotify Connect",
+      "pl": "Spotify Connect",
+      "uk": "Spotify Connect",
+      "zh-cn": "Spotify Connect"
     },
     "desc": {
       "en": "Spotify Connect receiver based on Spotify Soloist. Streams to any player with a media.url state (e.g. ioBroker.assistant satellites)",
       "de": "Spotify-Connect-Empfänger auf Basis von Spotify Soloist. Streamt an jeden Player mit media.url-State (z. B. Satelliten von ioBroker.assistant)",
-      "ru": "Приёмник Spotify Connect на базе Spotify Soloist. Передаёт звук на любой плеер с состоянием media.url"
+      "ru": "Приёмник Spotify Connect на базе Spotify Soloist. Передаёт звук на любой плеер с состоянием media.url",
+      "pt": "Recetor Spotify Connect baseado no Spotify Soloist. Transmite para qualquer leitor com um estado media.url (p. ex. satélites do ioBroker.assistant)",
+      "nl": "Spotify Connect-ontvanger op basis van Spotify Soloist. Streamt naar elke speler met een media.url-state (bijv. satellieten van ioBroker.assistant)",
+      "fr": "Récepteur Spotify Connect basé sur Spotify Soloist. Diffuse vers tout lecteur disposant d'un état media.url (p. ex. les satellites d'ioBroker.assistant)",
+      "it": "Ricevitore Spotify Connect basato su Spotify Soloist. Trasmette a qualsiasi lettore con uno stato media.url (ad es. i satelliti di ioBroker.assistant)",
+      "es": "Receptor de Spotify Connect basado en Spotify Soloist. Transmite a cualquier reproductor con un estado media.url (p. ej., satélites de ioBroker.assistant)",
+      "pl": "Odbiornik Spotify Connect oparty na Spotify Soloist. Przesyła dźwięk do dowolnego odtwarzacza ze stanem media.url (np. satelity ioBroker.assistant)",
+      "uk": "Приймач Spotify Connect на основі Spotify Soloist. Передає звук на будь-який програвач зі станом media.url (наприклад, сателіти ioBroker.assistant)",
+      "zh-cn": "基于 Spotify Soloist 的 Spotify Connect 接收器。可将音频流传输到任何带有 media.url 状态的播放器（例如 ioBroker.assistant 的卫星设备）"
     },
     "authors": [
       "ioBroker GmbH <Iobroker.gmbh@gmail.com>"
@@ -99,6 +122,8 @@
     "mode": "daemon",
     "type": "multimedia",
     "compact": true,
+    "nogit": true,
+    "stopTimeout": 4000,
     "connectionType": "local",
     "dataSource": "push",
     "adminUI": {
@@ -109,12 +134,12 @@
     "supportedMessages": {},
     "dependencies": [
       {
-        "js-controller": ">=5.0.19"
+        "js-controller": ">=6.0.11"
       }
     ],
     "globalDependencies": [
       {
-        "admin": ">=6.17.14"
+        "admin": ">=7.6.20"
       }
     ],
     "osDependencies": {
@@ -181,12 +206,28 @@
       "name": {
         "en": "Spotify Connect",
         "de": "Spotify Connect",
-        "ru": "Spotify Connect"
+        "ru": "Spotify Connect",
+        "pt": "Spotify Connect",
+        "nl": "Spotify Connect",
+        "fr": "Spotify Connect",
+        "it": "Spotify Connect",
+        "es": "Spotify Connect",
+        "pl": "Spotify Connect",
+        "uk": "Spotify Connect",
+        "zh-cn": "Spotify Connect"
       },
       "description": {
         "en": "Notifications of the Spotify Connect adapter",
         "de": "Meldungen des Spotify-Connect-Adapters",
-        "ru": "Сообщения адаптера Spotify Connect"
+        "ru": "Сообщения адаптера Spotify Connect",
+        "pt": "Notificações do adaptador Spotify Connect",
+        "nl": "Meldingen van de Spotify Connect-adapter",
+        "fr": "Notifications de l'adaptateur Spotify Connect",
+        "it": "Notifiche dell'adattatore Spotify Connect",
+        "es": "Notificaciones del adaptador Spotify Connect",
+        "pl": "Powiadomienia adaptera Spotify Connect",
+        "uk": "Повідомлення адаптера Spotify Connect",
+        "zh-cn": "Spotify Connect 适配器的通知"
       },
       "categories": [
         {
@@ -197,12 +238,28 @@
           "name": {
             "en": "Soloist update failed",
             "de": "Soloist-Update fehlgeschlagen",
-            "ru": "Не удалось обновить Soloist"
+            "ru": "Не удалось обновить Soloist",
+            "pt": "Falha na atualização do Soloist",
+            "nl": "Update van Soloist mislukt",
+            "fr": "Échec de la mise à jour de Soloist",
+            "it": "Aggiornamento di Soloist non riuscito",
+            "es": "Error al actualizar Soloist",
+            "pl": "Aktualizacja Soloist nie powiodła się",
+            "uk": "Не вдалося оновити Soloist",
+            "zh-cn": "Soloist 更新失败"
           },
           "description": {
             "en": "Spotify Soloist could not be updated and will stop working when the build expires.",
             "de": "Spotify Soloist konnte nicht aktualisiert werden und funktioniert nach Ablauf des Builds nicht mehr.",
-            "ru": "Spotify Soloist не удалось обновить, после истечения срока сборки он перестанет работать."
+            "ru": "Spotify Soloist не удалось обновить, после истечения срока сборки он перестанет работать.",
+            "pt": "Não foi possível atualizar o Spotify Soloist. Deixará de funcionar quando a build expirar.",
+            "nl": "Spotify Soloist kon niet worden bijgewerkt en werkt niet meer zodra de build verloopt.",
+            "fr": "Spotify Soloist n'a pas pu être mis à jour et cessera de fonctionner à l'expiration du build.",
+            "it": "Non è stato possibile aggiornare Spotify Soloist, che smetterà di funzionare alla scadenza della build.",
+            "es": "No se pudo actualizar Spotify Soloist. Dejará de funcionar cuando caduque la compilación.",
+            "pl": "Nie udało się zaktualizować Spotify Soloist. Przestanie działać po wygaśnięciu kompilacji.",
+            "uk": "Не вдалося оновити Spotify Soloist. Він перестане працювати, коли закінчиться термін дії збірки.",
+            "zh-cn": "无法更新 Spotify Soloist，构建过期后它将停止工作。"
           }
         }
       ]

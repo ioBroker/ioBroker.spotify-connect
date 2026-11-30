@@ -19,6 +19,7 @@ import {
     TagWriter,
     VOLUME_NORM,
 } from './pulse-protocol';
+import type { Timers } from './timers';
 
 /** Format of the PCM the server emits: s16le stereo. */
 export const SINK_RATE = 44100;
@@ -666,7 +667,7 @@ class Connection {
  */
 export class PulseServer extends EventEmitter {
     private server?: net.Server;
-    private timer?: NodeJS.Timeout;
+    private timer?: ioBroker.Interval;
     private readonly connections = new Set<Connection>();
     private index = 0;
     private lastTick = 0;
@@ -679,26 +680,30 @@ export class PulseServer extends EventEmitter {
         private readonly runtimeDir: string,
         private readonly log: PulseLog,
         private readonly onFailure: (reason: string) => void,
+        private readonly timers: Timers,
     ) {
         super();
         this.socketPath = join(runtimeDir, 'pulse', 'native');
     }
 
-    /** Environment that makes libpulse use this server and keeps it away from any audio system of the host. */
-    public get env(): NodeJS.ProcessEnv {
-        const env: NodeJS.ProcessEnv = {
-            ...process.env,
-            XDG_RUNTIME_DIR: this.runtimeDir,
+    /**
+     * Arguments for `env` that make libpulse use this server and keep it away from any audio system of the host:
+     * `env ...envArgs command`. The command keeps the rest of the environment of the adapter.
+     */
+    public get envArgs(): string[] {
+        return [
+            '-u',
+            'PIPEWIRE_REMOTE',
+            '-u',
+            'DBUS_SESSION_BUS_ADDRESS',
+            `XDG_RUNTIME_DIR=${this.runtimeDir}`,
             // Soloist tries PipeWire first: it must not find a running PipeWire of the host
-            PIPEWIRE_RUNTIME_DIR: this.runtimeDir,
-            PULSE_RUNTIME_PATH: dirname(this.socketPath),
-            PULSE_SERVER: `unix:${this.socketPath}`,
+            `PIPEWIRE_RUNTIME_DIR=${this.runtimeDir}`,
+            `PULSE_RUNTIME_PATH=${dirname(this.socketPath)}`,
+            `PULSE_SERVER=unix:${this.socketPath}`,
             // otherwise libpulse creates a cookie in the home directory of the user
-            PULSE_COOKIE: join(this.runtimeDir, 'cookie'),
-        };
-        delete env.PIPEWIRE_REMOTE;
-        delete env.DBUS_SESSION_BUS_ADDRESS;
-        return env;
+            `PULSE_COOKIE=${join(this.runtimeDir, 'cookie')}`,
+        ];
     }
 
     /** @param listen where to listen instead of the socket in the runtime folder, for tests */
@@ -718,12 +723,12 @@ export class PulseServer extends EventEmitter {
             });
         });
         this.lastTick = performance.now();
-        this.timer = setInterval(() => this.tick(), TICK_MS);
+        this.timer = this.timers.setInterval(() => this.tick(), TICK_MS);
     }
 
     public async stop(): Promise<void> {
         if (this.timer) {
-            clearInterval(this.timer);
+            this.timers.clearInterval(this.timer);
             this.timer = undefined;
         }
         for (const c of this.connections) {

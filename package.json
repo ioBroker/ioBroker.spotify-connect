@@ -20,6 +20,9 @@
     "type": "git",
     "url": "git+https://github.com/ioBroker/ioBroker.spotify-connect.git"
   },
+  "os": [
+    "linux"
+  ],
   "engines": {
     "node": ">=22.19.0"
   },
@@ -35,7 +38,7 @@
     "@alcalzone/release-script-plugin-iobroker": "^5.2.0",
     "@alcalzone/release-script-plugin-license": "^5.2.2",
     "@iobroker/eslint-config": "^2.3.4",
-    "@iobroker/testing": "^6.3.1",
+    "@iobroker/testing": "^6.3.4",
     "@tsconfig/node22": "^22.0.6",
     "@types/node": "^22.20.5",
     "@types/ws": "^8.18.2",
@@ -53,8 +56,9 @@
     "watch": "tsc -p tsconfig.json --watch",
     "lint": "eslint -c eslint.config.mjs",
     "test:package": "mocha test/package.js --exit",
-    "test:integration": "mocha test/unit.test.js test/pulse-server.test.js --exit",
-    "test": "npm run build && npm run test:package && npm run test:integration",
+    "test:unit": "mocha test/unit.test.js test/pulse-server.test.js --exit",
+    "test:integration": "mocha test/integration.js --exit",
+    "test": "npm run build && npm run test:package && npm run test:unit",
     "update-packages": "npx -y npm-check-updates -u",
     "npm": "npm i --ignore-scripts",
     "release-patch": "release-script patch --yes",

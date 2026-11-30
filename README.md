@@ -2,7 +2,7 @@
 
 # ioBroker.spotify-connect
 
-[![Test](https://github.com/ioBroker/ioBroker.spotify-connect/actions/workflows/test.yml/badge.svg)](https://github.com/ioBroker/ioBroker.spotify-connect/actions/workflows/test.yml)
+[![Test and Release](https://github.com/ioBroker/ioBroker.spotify-connect/actions/workflows/test-and-release.yml/badge.svg)](https://github.com/ioBroker/ioBroker.spotify-connect/actions/workflows/test-and-release.yml)
 
 **Spotify Connect receiver for ioBroker.** The adapter appears as a speaker in the Spotify app on your phone or PC.
 Whatever you play there is streamed over HTTP to any player in ioBroker that accepts a URL, for example
@@ -121,6 +121,15 @@ Spotify's official download server on your device.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@sadam6752-tech) The audio stream is sent without chunked transfer encoding: ESPHome media players do not hang anymore when they stop it
+- (@GermanBluefox) On stop, js-controller waits up to 4 seconds until Soloist has exited
+- (@GermanBluefox) All timers use the timer functions of the adapter
+- (@GermanBluefox) Soloist gets the PulseAudio settings with `env`, the adapter does not copy its environment anymore
+- (@GermanBluefox) Requires js-controller 6.0.11 and admin 7.6.20. The package can only be installed on Linux
+- (@GermanBluefox) The settings dialog sets all sizes for small and large screens
+- (@GermanBluefox) Description and notification translated into all languages
+
 ### 0.1.5 (2026-11-08)
 - (@GermanBluefox) PipeWire and WirePlumber are not needed anymore: the adapter takes the audio from Soloist with an own small PulseAudio server. The only required system package is `libpulse0`
 - (@GermanBluefox) ffmpeg comes with the adapter (`ffmpeg-static`), a system ffmpeg is only the fallback

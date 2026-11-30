@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { EventEmitter } from 'node:events';
 import http from 'node:http';
+import type { Timers } from './timers';
 
 interface StreamLog {
     info(msg: string): void;
@@ -38,7 +39,7 @@ export class StreamServer {
     /** All running encoders, they all get the PCM */
     private readonly encoders = new Set<ChildProcess>();
     private clients = new Set<http.ServerResponse>();
-    private idleTimer?: NodeJS.Timeout;
+    private idleTimer?: ioBroker.Timeout;
     private readonly onPcm = (pcm: Buffer): void => {
         for (const ff of this.encoders) {
             if (ff.stdin?.writable && ff.stdin.writableLength < MAX_BACKLOG) {
@@ -51,6 +52,7 @@ export class StreamServer {
         private readonly opts: StreamOptions,
         private readonly log: StreamLog,
         private readonly onClients: (count: number) => void,
+        private readonly timers: Timers,
     ) {}
 
     public get path(): string {
@@ -124,7 +126,7 @@ export class StreamServer {
         }
 
         if (this.idleTimer) {
-            clearTimeout(this.idleTimer);
+            this.timers.clearTimeout(this.idleTimer);
             this.idleTimer = undefined;
         }
         if (!this.encoder) {
@@ -152,7 +154,7 @@ export class StreamServer {
             this.clients.delete(res);
             this.onClients(this.clients.size);
             if (!this.clients.size) {
-                this.idleTimer = setTimeout(() => this.stopEncoder(), 10_000);
+                this.idleTimer = this.timers.setTimeout(() => this.stopEncoder(), 10_000);
             }
         });
     }
@@ -205,7 +207,7 @@ export class StreamServer {
 
     private stopEncoder(): void {
         if (this.idleTimer) {
-            clearTimeout(this.idleTimer);
+            this.timers.clearTimeout(this.idleTimer);
             this.idleTimer = undefined;
         }
         this.encoder?.kill('SIGKILL');

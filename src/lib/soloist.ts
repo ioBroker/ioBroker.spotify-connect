@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { stripVTControlCharacters } from 'node:util';
 import WebSocket from 'ws';
 import { soloistCommand } from './installer';
-import { sleep } from './run';
+import type { Timers } from './timers';
 
 /** Spotify Soloist exits with this code when its build has expired. */
 export const EXIT_EXPIRED = 10;
@@ -20,7 +20,8 @@ export interface SoloistOptions {
     initialVolume: number;
     /** Soloist logs everything, for debug log level */
     verbose: boolean;
-    env: NodeJS.ProcessEnv;
+    /** Arguments for `env` that connect Soloist to the PulseAudio server of the adapter */
+    envArgs: string[];
 }
 
 interface SoloistLog {
@@ -42,12 +43,12 @@ export interface SoloistEntity {
     };
 }
 
-/** Removes colors, time, level and source position from a line of the Soloist log. */
 /** The volume to start with: the saved one, so that a restart does not make the music louder. */
 export function initialVolume(saved: unknown): number {
     return typeof saved === 'number' && saved >= 0 && saved <= 100 ? Math.round(saved) : 100;
 }
 
+/** Removes colors, time, level and source position from a line of the Soloist log. */
 export function cleanLogLine(line: string): string {
     return stripVTControlCharacters(line)
         .replace(/^[\d-]+ [\d:.]+:\s*/, '')
@@ -75,11 +76,12 @@ export class Soloist extends EventEmitter {
     private proc?: ChildProcess;
     private ws?: WebSocket;
     private stopping = false;
-    private wsTimer?: NodeJS.Timeout;
+    private wsTimer?: ioBroker.Timeout;
 
     public constructor(
         private readonly opts: SoloistOptions,
         private readonly log: SoloistLog,
+        private readonly timers: Timers,
     ) {
         super();
     }
@@ -112,7 +114,8 @@ export class Soloist extends EventEmitter {
         }
         this.log.info(`Starting Spotify Soloist as "${o.deviceName}"`);
         const c = soloistCommand(o.binary, o.runtime);
-        const p = spawn(c.cmd, [...c.args, ...args], { env: o.env, stdio: ['ignore', 'pipe', 'pipe'] });
+        // env execs Soloist, so the process is Soloist itself and gets the signals of stop()
+        const p = spawn('env', [...o.envArgs, c.cmd, ...c.args, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
         this.proc = p;
 
         const onLine = (data: Buffer): void => {
@@ -156,12 +159,10 @@ export class Soloist extends EventEmitter {
         if (!p) {
             return;
         }
-        p.kill('SIGTERM');
-        for (let i = 0; i < 30 && p.exitCode === null; i++) {
-            await sleep(100);
-        }
-        if (p.exitCode === null) {
-            p.kill('SIGKILL');
+        if (p.exitCode === null && p.signalCode === null) {
+            const exited = once(p, 'exit', { signal: AbortSignal.timeout(3000) });
+            p.kill('SIGTERM');
+            await exited.catch(() => p.kill('SIGKILL'));
         }
         this.proc = undefined;
     }
@@ -199,14 +200,14 @@ export class Soloist extends EventEmitter {
         ws.on('close', () => {
             this.emit('api', false);
             if (this.ws === ws && !this.stopping && this.running) {
-                this.wsTimer = setTimeout(() => this.connectApi(), 2000);
+                this.wsTimer = this.timers.setTimeout(() => this.connectApi(), 2000);
             }
         });
     }
 
     private closeApi(): void {
         if (this.wsTimer) {
-            clearTimeout(this.wsTimer);
+            this.timers.clearTimeout(this.wsTimer);
             this.wsTimer = undefined;
         }
         const ws = this.ws;

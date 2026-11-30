@@ -31,7 +31,3 @@ export async function hasBinary(name: string): Promise<boolean> {
     const res = await run('sh', ['-c', `command -v ${name}`]);
     return res.code === 0 && !!res.stdout.trim();
 }
-
-export function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
