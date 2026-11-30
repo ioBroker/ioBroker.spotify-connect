@@ -121,7 +121,7 @@ Spotify's official download server on your device.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.1.6 (2026-11-30)
 - (@sadam6752-tech) The audio stream is sent without chunked transfer encoding: ESPHome media players do not hang anymore when they stop it
 - (@GermanBluefox) On stop, js-controller waits up to 4 seconds until Soloist has exited
 - (@GermanBluefox) All timers use the timer functions of the adapter
