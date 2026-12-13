@@ -19,7 +19,7 @@ import {
 import { PlaybackClock } from './lib/playback-clock';
 import { PulseServer, SINK_CHANNELS, SINK_RATE } from './lib/pulse-server';
 import { EXIT_EXPIRED, initialVolume, Soloist, type SoloistEntity } from './lib/soloist';
-import { CHANNELS, STATES } from './lib/states';
+import { CHANNELS, REPEAT_MODES, STATES } from './lib/states';
 import { StreamServer } from './lib/stream-server';
 import type { Timers } from './lib/timers';
 
@@ -523,9 +523,10 @@ class SpotifyConnect extends utils.Adapter {
             await this.setState('player.shuffle', opt.shuffle, true);
             await this.setState('control.shuffle', opt.shuffle, true);
         }
-        if (opt.repeat) {
-            await this.setState('player.repeat', opt.repeat, true);
-            await this.setState('control.repeat', opt.repeat, true);
+        const repeat = opt.repeat ? REPEAT_MODES.indexOf(opt.repeat) : -1;
+        if (repeat !== -1) {
+            await this.setState('player.repeat', repeat, true);
+            await this.setState('control.repeat', repeat, true);
         }
     }
 
@@ -632,7 +633,14 @@ class SpotifyConnect extends utils.Adapter {
                 ok = s.command('set_shuffle', { enabled: !!state.val });
                 break;
             case 'control.repeat': {
-                const mode = String(state.val);
+                // 0 off, 1 playlist or album, 2 track; the names of Spotify work too (scripts of older versions)
+                const mode = REPEAT_MODES.includes(String(state.val))
+                    ? String(state.val)
+                    : REPEAT_MODES[Number(state.val)];
+                if (!mode) {
+                    this.log.warn(`Invalid repeat mode ${JSON.stringify(state.val)}: 0 (off), 1 (all) or 2 (one)`);
+                    return;
+                }
                 if (mode === 'track') {
                     s.command('set_repeat_context', { enabled: false });
                     ok = s.command('set_repeat_track', { enabled: true });
@@ -688,6 +696,18 @@ class SpotifyConnect extends utils.Adapter {
             }
             if (d.def !== undefined) {
                 common.def = d.def;
+            }
+            const existing = await this.getObjectAsync(id);
+            if (existing?.type === 'state' && existing.common.type !== common.type) {
+                // The type changed (the repeat states were strings up to 0.1.6): extendObject would merge the old
+                // common.states into the new ones. Replace them and the value; the rest (e.g. common.custom) stays.
+                existing.common = { ...existing.common, ...common };
+                if (!d.states) {
+                    delete existing.common.states;
+                }
+                await this.setObjectAsync(id, existing);
+                await this.setStateAsync(id, common.def ?? null, true);
+                continue;
             }
             await this.extendObjectAsync(id, { type: 'state', common, native: {} });
         }

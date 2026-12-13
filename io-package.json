@@ -122,7 +122,7 @@
       "zh-cn": "基于 Spotify Soloist 的 Spotify Connect 接收器。可将音频流传输到任何带有 media.url 状态的播放器（例如 ioBroker.assistant 的卫星设备）"
     },
     "authors": [
-      "ioBroker GmbH <Iobroker.gmbh@gmail.com>"
+      "Denis Haev <dogafox@gmail.com>"
     ],
     "keywords": [
       "spotify",

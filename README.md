@@ -85,11 +85,11 @@ Several rooms: create one instance per Spotify Connect device, each with its own
 | `player.title`, `player.artist`, `player.album`, `player.cover`     | Current track                                         |
 | `player.duration`, `player.elapsed`                                 | Duration and position in seconds                      |
 | `player.context`, `player.uri`                                      | Playlist or album, Spotify URI of the track           |
-| `player.shuffle`, `player.repeat`                                   | Playback options                                      |
+| `player.shuffle`, `player.repeat`                                   | Shuffle, repeat (see `control.repeat`)                |
 | `control.play`, `control.pause`, `control.next`, `control.previous` | Buttons                                               |
 | `control.volume`                                                    | Volume 0 to 100                                       |
 | `control.seek`                                                      | Jump to position (seconds)                            |
-| `control.shuffle`, `control.repeat`                                 | Shuffle on/off, repeat `off`, `context` or `track`    |
+| `control.shuffle`, `control.repeat`                                 | Shuffle on/off, repeat 0 off, 1 all, 2 one track      |
 | `control.playUri`                                                   | Play a Spotify URI (track, album, playlist, episode)  |
 | `control.activate`                                                  | Make this the active device                           |
 | `stream.url`, `stream.clients`                                      | Stream URL and number of connected players            |
@@ -121,6 +121,12 @@ Spotify's official download server on your device.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@GermanBluefox) Breaking change: `player.repeat` and `control.repeat` are numbers as the role `media.mode.repeat` requires: 0 off, 1 all (playlist, album), 2 one (track). `control.repeat` still accepts `off`, `context` and `track`
+- (@GermanBluefox) `control.activate` has the role `button.press`
+- (@GermanBluefox) The names of all states are translated into all languages
+- (@GermanBluefox) The author in `io-package.json` is the same as in `package.json`
+
 ### 0.1.6 (2026-11-30)
 - (@sadam6752-tech) The audio stream is sent without chunked transfer encoding: ESPHome media players do not hang anymore when they stop it
 - (@GermanBluefox) On stop, js-controller waits up to 4 seconds until Soloist has exited
@@ -140,22 +146,7 @@ Spotify's official download server on your device.
 - (@GermanBluefox) `control.seek` and `control.playUri` are confirmed with `ack`
 - (@GermanBluefox) The volume survives a restart, it does not jump to 100% anymore
 
-### 0.1.4 (2026-11-08)
-- (@GermanBluefox) No restart loop if PipeWire cannot run: the adapter restarts with a growing delay (30s up to 30 min)
-- (@GermanBluefox) Log the output of PipeWire/WirePlumber when they exit, so the reason is visible without debug level
-
-### 0.1.3 (2026-11-07)
-- (@GermanBluefox) Debian 12 / Raspberry Pi OS Bookworm: Soloist is started with a private glibc from Debian 13
-
-### 0.1.2 (2026-11-07)
-- (@GermanBluefox) Check glibc version on start: Soloist needs glibc 2.38+ (Debian 13, Ubuntu 24.04), not Debian 12
-- (@GermanBluefox) Log the real reason when the downloaded Soloist binary does not start
-
-### 0.1.1 (2026-11-07)
-- (@GermanBluefox) Updated packages
-
-### 0.1.0 (2026-11-07)
-- (@GermanBluefox) initial release: Spotify Connect receiver based on Spotify Soloist with automatic installation and updates
+Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 
 ## License
 

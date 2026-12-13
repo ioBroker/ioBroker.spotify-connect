@@ -144,11 +144,19 @@ describe('soloist log', () => {
 
     it('does not warn about PipeWire, Soloist always tries it first', () => {
         assert.equal(isLogProblem(`08:44:25.774 E [f:74   ] ${color}Pipewire initialization failed!!`), false);
-        assert.equal(isLogProblem(`08:44:25.774 E [f:52   ] ${color}PipewireRenderer error isPipeWireDaemonReachable => 0`), false);
+        assert.equal(
+            isLogProblem(`08:44:25.774 E [f:52   ] ${color}PipewireRenderer error isPipeWireDaemonReachable => 0`),
+            false,
+        );
     });
 
     it('does not warn about informational lines', () => {
-        assert.equal(isLogProblem('08:44:26.327 I [f:712  ] tryStartPlayback failed, not final + not enough buffered (10 tries)'), false);
+        assert.equal(
+            isLogProblem(
+                '08:44:26.327 I [f:712  ] tryStartPlayback failed, not final + not enough buffered (10 tries)',
+            ),
+            false,
+        );
     });
 
     it('warns about real errors in both log formats', () => {
@@ -169,10 +177,33 @@ describe('states', () => {
         }
     });
 
-    it('has en, de and ru names for every state', () => {
+    it('has names in all languages for every channel and state', () => {
+        const { CHANNELS } = require('../build/lib/states');
+        const langs = ['en', 'de', 'ru', 'pt', 'nl', 'fr', 'it', 'es', 'pl', 'uk', 'zh-cn'];
+        const names = [...Object.entries(CHANNELS), ...Object.entries(STATES).map(([id, def]) => [id, def.name])];
+        for (const [id, name] of names) {
+            for (const lang of langs) {
+                assert.ok(name[lang], `${id}: ${lang}`);
+            }
+        }
+    });
+
+    it('has the repeat states as numbers (role media.mode.repeat: 0 none, 1 all, 2 one)', () => {
+        const { REPEAT_MODES } = require('../build/lib/states');
+        assert.deepEqual(REPEAT_MODES, ['off', 'context', 'track']);
+        for (const id of ['player.repeat', 'control.repeat']) {
+            assert.equal(STATES[id].role, 'media.mode.repeat', id);
+            assert.equal(STATES[id].type, 'number', id);
+            assert.deepEqual(Object.keys(STATES[id].states), ['0', '1', '2'], id);
+        }
+    });
+
+    it('uses no plain role "button" (it requires write=false)', () => {
         for (const [id, def] of Object.entries(STATES)) {
-            for (const lang of ['en', 'de', 'ru']) {
-                assert.ok(def.name[lang], `${id}: ${lang}`);
+            assert.notEqual(def.role, 'button', id);
+            if (def.role.startsWith('button')) {
+                assert.equal(def.write, true, id);
+                assert.equal(def.read, false, id);
             }
         }
     });
