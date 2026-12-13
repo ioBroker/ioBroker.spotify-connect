@@ -121,7 +121,7 @@ Spotify's official download server on your device.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.2.0 (2026-12-13)
 - (@GermanBluefox) Breaking change: `player.repeat` and `control.repeat` are numbers as the role `media.mode.repeat` requires: 0 off, 1 all (playlist, album), 2 one (track). `control.repeat` still accepts `off`, `context` and `track`
 - (@GermanBluefox) `control.activate` has the role `button.press`
 - (@GermanBluefox) The names of all states are translated into all languages
@@ -145,6 +145,13 @@ Spotify's official download server on your device.
 - (@GermanBluefox) `player.elapsed` counts every second during the playback, not only on events like pause or seek
 - (@GermanBluefox) `control.seek` and `control.playUri` are confirmed with `ack`
 - (@GermanBluefox) The volume survives a restart, it does not jump to 100% anymore
+
+### 0.1.4 (2026-11-08)
+- (@GermanBluefox) No restart loop if PipeWire cannot run: the adapter restarts with a growing delay (30s up to 30 min)
+- (@GermanBluefox) Log the output of PipeWire/WirePlumber when they exit, so the reason is visible without debug level
+
+### 0.1.3 (2026-11-07)
+- (@GermanBluefox) Debian 12 / Raspberry Pi OS Bookworm: Soloist is started with a private glibc from Debian 13
 
 Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 
