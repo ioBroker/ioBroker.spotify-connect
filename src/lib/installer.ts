@@ -13,6 +13,13 @@ const PULSE_PACKAGE = 'libpulse0';
 const PULSE_LIBRARY = 'libpulse.so.0';
 
 const DOWNLOAD_BASE = 'https://soloist-builds.spotifycdn.com';
+/** Limit for requests without a large answer */
+const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Limit for the download of the Soloist archive (about 14 MB), long enough for a very slow line (4 kB/s). A connection
+ * that stalls ends much earlier: fetch of Node.js gives up if no data arrives for 5 minutes.
+ */
+const DOWNLOAD_TIMEOUT_MS = 3600_000;
 /** Builds are valid for 90 days after their build date (documented by Spotify). */
 export const BUILD_LIFETIME_DAYS = 90;
 /**
@@ -184,7 +191,7 @@ async function resolveRuntimePackages(arch: string): Promise<{ pkg: string; sour
     try {
         const res = await fetch(
             `${MADISON_URL}?package=${RUNTIME_PACKAGES.map(p => p.pkg).join('%20')}&s=${RUNTIME_SUITE}&a=${arch}&f=json`,
-            { signal: AbortSignal.timeout(30_000) },
+            { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
         );
         if (res.ok) {
             info = ((await res.json()) as MadisonInfo[])[0] || {};
@@ -419,7 +426,7 @@ export interface RemoteInfo {
 }
 
 export async function getRemoteInfo(): Promise<RemoteInfo> {
-    const res = await fetch(soloistUrl(), { method: 'HEAD' });
+    const res = await fetch(soloistUrl(), { method: 'HEAD', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (!res.ok) {
         throw new Error(`HTTP ${res.status} for ${soloistUrl()}`);
     }
@@ -442,7 +449,8 @@ export async function downloadSoloist(
 
     const url = soloistUrl();
     log.info(`Downloading Spotify Soloist from ${url}`);
-    const res = await fetch(url);
+    // the signal also covers the body, not only the answer of the server
+    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok || !res.body) {
         throw new Error(`Download failed: HTTP ${res.status}`);
     }

@@ -70,7 +70,8 @@ export function isLogProblem(line: string): boolean {
 /**
  * Runs the Soloist daemon and talks to its local WebSocket API.
  *
- * Events: "message" (API event object), "exit" (code), "expires" (days), "api" (connected: boolean)
+ * Events: "message" (API event object), "exit" (code), "expires" (days), "api" (connected: boolean),
+ * "ended" (the process is gone; unlike "exit" also after stop())
  */
 export class Soloist extends EventEmitter {
     private proc?: ChildProcess;
@@ -146,6 +147,7 @@ export class Soloist extends EventEmitter {
         p.on('exit', code => {
             this.proc = undefined;
             this.closeApi();
+            this.emit('ended');
             if (!this.stopping) {
                 this.emit('exit', code ?? -1);
             }

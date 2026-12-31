@@ -483,7 +483,7 @@ export const STATES: Record<string, StateDef> = {
             'zh-cn': '设为活动的 Spotify 设备',
         },
         type: 'boolean',
-        role: 'button.press',
+        role: 'button',
         read: false,
         write: true,
     },

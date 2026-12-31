@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict');
+const { promises: fs } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const {
     parseVersion,
     soloistArch,
@@ -198,13 +201,166 @@ describe('states', () => {
         }
     });
 
-    it('uses no plain role "button" (it requires write=false)', () => {
+    it('has write-only buttons without the role "button.press" (that one is for buttons that report a press)', () => {
+        assert.equal(STATES['control.activate'].role, 'button');
         for (const [id, def] of Object.entries(STATES)) {
-            assert.notEqual(def.role, 'button', id);
+            assert.notEqual(def.role, 'button.press', id);
             if (def.role.startsWith('button')) {
                 assert.equal(def.write, true, id);
                 assert.equal(def.read, false, id);
             }
         }
+    });
+});
+
+describe('values', () => {
+    const { MAX_STOP_AFTER_SEC, stopDelayMs, toNumber } = require('../build/lib/values');
+
+    it('reads numbers, also as text', () => {
+        assert.equal(toNumber(50), 50);
+        assert.equal(toNumber(0), 0);
+        assert.equal(toNumber(-1.5), -1.5);
+        assert.equal(toNumber(' 50 '), 50);
+    });
+
+    it('refuses everything else instead of taking it as 0 or sending NaN', () => {
+        for (const value of [NaN, Infinity, 'loud', '1:30', '', ' ', null, undefined, true, false, {}, []]) {
+            assert.equal(toNumber(value), null, JSON.stringify(value));
+        }
+    });
+
+    it('limits the delay after a pause to what a timer can do', () => {
+        assert.equal(stopDelayMs(30), 30_000);
+        assert.equal(stopDelayMs('30'), 30_000);
+        assert.equal(stopDelayMs(0), 0);
+        for (const value of [-5, NaN, null, undefined, 'x']) {
+            assert.equal(stopDelayMs(value), 0, String(value));
+        }
+        for (const value of [MAX_STOP_AFTER_SEC, MAX_STOP_AFTER_SEC + 1, 2_147_484, 1e300, Infinity]) {
+            assert.equal(stopDelayMs(value), MAX_STOP_AFTER_SEC * 1000, String(value));
+        }
+        assert.ok(MAX_STOP_AFTER_SEC * 1000 <= 2 ** 31 - 1);
+    });
+
+    it('has the same maximum in the settings', () => {
+        const { items } = require('../admin/jsonConfig.json').items._players;
+        assert.equal(items.stopAfterSec.max, MAX_STOP_AFTER_SEC);
+    });
+});
+
+describe('downloads', () => {
+    const { downloadSoloist, getRemoteInfo } = require('../build/lib/installer');
+    const { fetch } = globalThis;
+    const log = { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} };
+    let requests;
+
+    beforeEach(() => {
+        requests = [];
+        globalThis.fetch = (url, init) => {
+            requests.push(init);
+            return Promise.resolve(new Response(null, { status: 503 }));
+        };
+    });
+
+    afterEach(() => {
+        globalThis.fetch = fetch;
+    });
+
+    it('have a time limit', async () => {
+        const dir = await fs.mkdtemp(join(tmpdir(), 'spotify-connect-'));
+        try {
+            await assert.rejects(getRemoteInfo(), /HTTP 503/);
+            await assert.rejects(downloadSoloist(dir, null, log), /HTTP 503/);
+        } finally {
+            await fs.rm(dir, { recursive: true, force: true });
+        }
+        assert.equal(requests.length, 2);
+        for (const init of requests) {
+            assert.ok(init?.signal instanceof AbortSignal);
+        }
+    });
+});
+
+describe('used ports', () => {
+    const { UsedPorts } = require('../build/lib/used-resources');
+
+    /** @param {object} overrides functions that behave differently from js-controller 8 */
+    function setup(overrides = {}) {
+        const calls = [];
+        const debug = [];
+        const ports = new UsedPorts({
+            log: { debug: msg => debug.push(msg) },
+            supportsFeature: feature => feature === 'CONTROLLER_USED_RESOURCES',
+            registerUsedResource: async (type, data) => void calls.push(['register', type, data]),
+            freeUsedResource: async (type, data) => void calls.push(['free', type, data]),
+            ...overrides,
+        });
+        return { ports, calls, debug };
+    }
+
+    it('registers a port once and frees it with the same data', async () => {
+        const { ports, calls } = setup();
+        ports.opened(9090, '127.0.0.1');
+        ports.opened(9090, '127.0.0.1');
+        ports.closed(9090);
+        ports.closed(9090);
+        await ports.settled;
+        assert.deepEqual(calls, [
+            ['register', 'tcpPort', { port: 9090, bind: '127.0.0.1' }],
+            ['free', 'tcpPort', { port: 9090, bind: '127.0.0.1' }],
+        ]);
+    });
+
+    it('frees a port that is closed while its registration is still running', async () => {
+        const calls = [];
+        const { ports } = setup({
+            registerUsedResource: async () => {
+                await new Promise(resolve => setTimeout(resolve, 20));
+                calls.push('registered');
+            },
+            freeUsedResource: async () => void calls.push('freed'),
+        });
+        ports.opened(8097, '0.0.0.0');
+        ports.closed(8097);
+        await ports.settled;
+        assert.deepEqual(calls, ['registered', 'freed']);
+    });
+
+    it('does nothing without js-controller 8', async () => {
+        for (const overrides of [
+            { registerUsedResource: undefined, freeUsedResource: undefined },
+            { supportsFeature: undefined },
+            { supportsFeature: () => false },
+        ]) {
+            const { ports, calls } = setup(overrides);
+            ports.opened(8097, '0.0.0.0');
+            ports.closed(8097);
+            await ports.settled;
+            assert.deepEqual(calls, []);
+        }
+    });
+
+    it('only logs errors of the host and goes on', async () => {
+        let refuse = true;
+        const { ports, calls, debug } = setup({
+            registerUsedResource: (type, data) => {
+                if (refuse) {
+                    return Promise.reject(new Error('refused'));
+                }
+                calls.push(data.port);
+                return Promise.resolve();
+            },
+        });
+        ports.opened(8097, '0.0.0.0');
+        await ports.settled;
+        assert.match(debug[0], /8097.*refused/);
+        refuse = false;
+        ports.opened(8097, '0.0.0.0');
+        await ports.settled;
+        assert.deepEqual(calls, [8097]);
+    });
+
+    it('is allowed to register: js-controller refuses it without the flag', () => {
+        assert.equal(require('../io-package.json').common.declareUsedResources, true);
     });
 });

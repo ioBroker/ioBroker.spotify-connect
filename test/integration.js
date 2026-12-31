@@ -10,8 +10,8 @@ const { tests } = require('@iobroker/testing');
 if (process.platform === 'linux') {
     tests.integration(path.join(__dirname, '..'), {
         defineAdditionalTests({ suite }) {
-            suite('Objects of version 0.1.6', getHarness => {
-                it('are updated: repeat as number, button.press, names in all languages', async function () {
+            suite('Objects of older versions', getHarness => {
+                it('are updated: repeat as number, role button, names in all languages', async function () {
                     this.timeout(30_000);
                     const harness = getHarness();
                     const repeat = 'spotify-connect.0.control.repeat';
@@ -37,7 +37,7 @@ if (process.platform === 'linux') {
                     );
                     await harness.objects.setObjectAsync(activate, {
                         type: 'state',
-                        common: { name: 'Activate', type: 'boolean', role: 'button', read: false, write: true },
+                        common: { name: 'Activate', type: 'boolean', role: 'button.press', read: false, write: true },
                         native: {},
                     });
                     await harness.startAdapterAndWait();
@@ -64,7 +64,7 @@ if (process.platform === 'linux') {
                     assert.equal(obj.common.name['zh-cn'], '重复');
                     assert.equal(state?.val, 0, 'the old string value is replaced');
                     const button = await harness.objects.getObjectAsync(activate);
-                    assert.equal(button?.common.role, 'button.press');
+                    assert.equal(button?.common.role, 'button');
                 });
             });
         },

@@ -59,7 +59,7 @@ The same instructions with direct links are shown in the instance settings.
 | Spotify  | Soloist API key          | Key from the Soloist API key page, stored encrypted                                     |
 | Spotify  | Device name              | Name shown in the Spotify app, e.g. "Living room"                                       |
 | Players  | Players                  | States with role `media.url` that receive the stream URL while you play                 |
-| Players  | Stop players after pause | Seconds after a pause until the players are stopped (default 30)                        |
+| Players  | Stop players after pause | Seconds after a pause until the players are stopped (default 30, at most 86400)         |
 | Advanced | Address                  | Address the players use to reach ioBroker. Empty = detected automatically               |
 | Advanced | Stream port              | HTTP port of the stream (default 8097)                                                  |
 | Advanced | Stream format            | MP3 256 kbit/s or FLAC                                                                  |
@@ -111,6 +111,8 @@ Spotify's official download server on your device.
 
 - Soloist accepts the API key only as a command line argument, so local users of the system can see it in the
   process list.
+- The audio stream has no access control: every device in your network that can reach the stream port can listen to
+  it. Do not make this port available from the internet.
 - The players are not synchronized with each other. For synchronized multiroom audio a different protocol is needed.
 - By using Spotify Soloist you accept the [Spotify Terms and Conditions of Use](https://www.spotify.com/legal/end-user-agreement/).
 - Spotify is a trademark of Spotify AB. This adapter is not affiliated with or endorsed by Spotify.
@@ -121,6 +123,14 @@ Spotify's official download server on your device.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@GermanBluefox) `control.activate` has the role `button`: `button.press` is only for buttons that report a press
+- (@GermanBluefox) The stream port and the Soloist API port are registered as used resources (js-controller 8)
+- (@GermanBluefox) `control.volume` and `control.seek` ignore values that are not a number
+- (@GermanBluefox) "Stop players after pause" is limited to 24 hours. Very large values stopped the instance
+- (@GermanBluefox) All downloads have a time limit
+- (@GermanBluefox) A failed state update or an unexpected message from Soloist does not stop the instance anymore
+
 ### 0.2.0 (2026-12-13)
 - (@GermanBluefox) Breaking change: `player.repeat` and `control.repeat` are numbers as the role `media.mode.repeat` requires: 0 off, 1 all (playlist, album), 2 one (track). `control.repeat` still accepts `off`, `context` and `track`
 - (@GermanBluefox) `control.activate` has the role `button.press`

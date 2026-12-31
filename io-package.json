@@ -138,6 +138,7 @@
     "nogit": true,
     "stopTimeout": 4000,
     "connectionType": "local",
+    "declareUsedResources": true,
     "dataSource": "push",
     "adminUI": {
       "config": "json"

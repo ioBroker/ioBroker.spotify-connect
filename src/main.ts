@@ -22,6 +22,8 @@ import { EXIT_EXPIRED, initialVolume, Soloist, type SoloistEntity } from './lib/
 import { CHANNELS, REPEAT_MODES, STATES } from './lib/states';
 import { StreamServer } from './lib/stream-server';
 import type { Timers } from './lib/timers';
+import { UsedPorts } from './lib/used-resources';
+import { stopDelayMs, toNumber } from './lib/values';
 
 const DAY = 24 * 3600 * 1000;
 /** Start updating this many days before the build expires. */
@@ -53,6 +55,7 @@ class SpotifyConnect extends utils.Adapter {
     private noAudioTimer?: ioBroker.Timeout;
     private elapsedTimer: ioBroker.Interval | undefined;
     private readonly clock = new PlaybackClock();
+    private readonly usedPorts = new UsedPorts(this);
     private elapsed = -1;
     private trackUri = '';
     private restartDelay = 5000;
@@ -172,14 +175,14 @@ class SpotifyConnect extends utils.Adapter {
             this.pulse = new PulseServer(
                 join(dataDir, 'run'),
                 this.log,
-                reason => void this.onAudioFailure(reason),
+                reason => this.background(this.onAudioFailure(reason)),
                 this.timers,
             );
             await this.pulse.start();
 
             this.stream = new StreamServer(
                 {
-                    port: c.streamPort || 8097,
+                    port: this.streamPort,
                     format: c.format || 'mp3',
                     ffmpeg,
                     source: this.pulse,
@@ -187,10 +190,11 @@ class SpotifyConnect extends utils.Adapter {
                     channels: SINK_CHANNELS,
                 },
                 this.log,
-                n => void this.setState('stream.clients', n, true),
+                n => this.background(this.setState('stream.clients', n, true)),
                 this.timers,
             );
             await this.stream.start();
+            this.usedPorts.opened(this.streamPort, '0.0.0.0');
         } catch (e) {
             await this.onAudioFailure(`Cannot start audio: ${(e as Error).message}`);
             return;
@@ -200,7 +204,7 @@ class SpotifyConnect extends utils.Adapter {
             () => void fs.rm(this.audioFailureFile(), { force: true }).catch(() => undefined),
             AUDIO_STABLE_MS,
         );
-        this.streamUrl = `http://${c.streamHost || this.detectHost()}:${c.streamPort || 8097}${this.stream.path}`;
+        this.streamUrl = `http://${c.streamHost || this.detectHost()}:${this.streamPort}${this.stream.path}`;
         await this.setState('stream.url', this.streamUrl, true);
         this.log.info(`Players will receive ${this.streamUrl}`);
 
@@ -208,6 +212,14 @@ class SpotifyConnect extends utils.Adapter {
 
         // 4. Daily update check, first one shortly after start
         this.scheduleUpdateCheck(60_000);
+    }
+
+    private get streamPort(): number {
+        return this.config.streamPort || 8097;
+    }
+
+    private get apiPort(): number {
+        return this.config.apiPort || 9090;
     }
 
     private daysLeft(): number {
@@ -238,10 +250,14 @@ class SpotifyConnect extends utils.Adapter {
         if (this.updateTimer) {
             this.clearTimeout(this.updateTimer);
         }
-        this.updateTimer = this.setTimeout(async () => {
-            await this.checkUpdate(false);
-            // check more often when expiry is near, the boat may be offline for a while
-            this.scheduleUpdateCheck(this.daysLeft() <= UPDATE_FROM_DAYS ? 6 * 3600_000 : DAY);
+        this.updateTimer = this.setTimeout(() => {
+            const check = this.checkUpdate(false).finally(() => {
+                if (!this.unloading) {
+                    // check more often when expiry is near, the boat may be offline for a while
+                    this.scheduleUpdateCheck(this.daysLeft() <= UPDATE_FROM_DAYS ? 6 * 3600_000 : DAY);
+                }
+            });
+            this.background(check);
         }, delay);
     }
 
@@ -300,7 +316,9 @@ class SpotifyConnect extends utils.Adapter {
             return; // retried on the next status change
         }
         this.pendingRestart = false;
-        void this.soloist?.stop().then(() => this.startSoloist());
+        if (this.soloist) {
+            this.background(this.soloist.stop().then(() => this.startSoloist()));
+        }
     }
 
     private async startSoloist(): Promise<void> {
@@ -317,7 +335,7 @@ class SpotifyConnect extends utils.Adapter {
                 apiKey: this.config.apiKey,
                 dataDir: join(dataDir, 'data'),
                 cacheDir: join(dataDir, 'cache'),
-                wsPort: this.config.apiPort || 9090,
+                wsPort: this.apiPort,
                 initialVolume: initialVolume(volume?.val),
                 verbose: this.log.level === 'debug' || this.log.level === 'silly',
                 envArgs: this.pulse.envArgs,
@@ -326,15 +344,33 @@ class SpotifyConnect extends utils.Adapter {
             this.timers,
         );
         this.soloist = s;
-        s.on('message', msg => void this.onApiMessage(msg));
-        s.on('expires', days => void this.setState('info.expiresInDays', days, true));
+        s.on('message', msg => this.background(this.onApiMessage(msg)));
+        s.on('expires', days => this.background(this.setState('info.expiresInDays', days, true)));
         s.on('api', connected => {
-            if (!connected) {
+            if (connected) {
+                this.usedPorts.opened(this.apiPort, '127.0.0.1');
+            } else {
                 this.loginReported = false;
-                void this.setState('info.connection', false, true);
+                this.background(this.setState('info.connection', false, true));
             }
         });
-        s.on('exit', async (code: number) => {
+        s.on('ended', () => {
+            if (!this.unloading) {
+                this.usedPorts.closed(this.apiPort);
+            }
+        });
+        s.on('exit', (code: number) => this.background(this.onSoloistExit(code)));
+        try {
+            s.start();
+        } catch (e) {
+            // most errors of spawn are events, but some are thrown, e.g. if there is not enough memory
+            this.log.error(`Cannot start Soloist: ${(e as Error).message}. Retrying in ${this.restartDelay / 1000}s`);
+            this.restartSoloistLater();
+        }
+    }
+
+    private async onSoloistExit(code: number): Promise<void> {
+        try {
             await this.setState('info.connection', false, true);
             await this.onPlayback('idle', false);
             if (this.unloading) {
@@ -347,10 +383,18 @@ class SpotifyConnect extends utils.Adapter {
             } else {
                 this.log.warn(`Soloist exited with code ${code}, restarting in ${this.restartDelay / 1000}s`);
             }
-            this.restartTimer = this.setTimeout(() => void this.startSoloist(), this.restartDelay);
-            this.restartDelay = Math.min(this.restartDelay * 2, 300_000);
-        });
-        s.start();
+        } finally {
+            // also if a state could not be written
+            if (!this.unloading) {
+                this.restartSoloistLater();
+            }
+        }
+    }
+
+    /** Starts Soloist after a delay that grows until it is connected again */
+    private restartSoloistLater(): void {
+        this.restartTimer = this.setTimeout(() => this.background(this.startSoloist()), this.restartDelay);
+        this.restartDelay = Math.min(this.restartDelay * 2, 300_000);
     }
 
     private audioFailureFile(): string {
@@ -386,6 +430,7 @@ class SpotifyConnect extends utils.Adapter {
         this.pulse = undefined; // startSoloist() does nothing without audio
         await this.soloist?.stop();
         await this.stream?.stop();
+        this.usedPorts.closed(this.streamPort);
         await pulse?.stop();
         this.clearTimeout(this.audioRestartTimer);
         this.audioRestartTimer = this.setTimeout(() => this.restartAdapter(), delay);
@@ -393,7 +438,19 @@ class SpotifyConnect extends utils.Adapter {
 
     private restartAdapter(): void {
         this.unloading = true;
-        void this.cleanup().then(() => this.restart());
+        this.background(this.cleanup().finally(() => this.restart()));
+    }
+
+    /**
+     * For calls nobody waits for. js-controller ends the instance if a rejection is not handled, and that is possible
+     * nearly everywhere: setState rejects while the database is not connected.
+     */
+    private background(promise: Promise<unknown>): void {
+        promise.catch(e => {
+            // the database is closed while stopping, that is no problem
+            this.log[this.unloading ? 'debug' : 'error'](`Unexpected error: ${(e as Error).message}`);
+            this.log.debug(`${(e as Error).stack}`);
+        });
     }
 
     // ---- WebSocket API events -------------------------------------------------------------
@@ -508,7 +565,7 @@ class SpotifyConnect extends utils.Adapter {
         const running = this.active && this.status === 'playing';
         this.clock.setRunning(running);
         if (running && !this.elapsedTimer) {
-            this.elapsedTimer = this.setInterval(() => void this.writeElapsed(), 1000);
+            this.elapsedTimer = this.setInterval(() => this.background(this.writeElapsed()), 1000);
         } else if (!running && this.elapsedTimer) {
             this.clearInterval(this.elapsedTimer);
             this.elapsedTimer = undefined;
@@ -550,12 +607,11 @@ class SpotifyConnect extends utils.Adapter {
             }
             this.watchForAudio();
         } else if (this.targetsPlaying && !this.stopTimer) {
-            const sec = Math.max(0, Number(this.config.stopAfterSec) || 0);
             this.stopTimer = this.setTimeout(async () => {
                 this.stopTimer = undefined;
                 this.targetsPlaying = false;
                 await this.sendToTargets('stop');
-            }, sec * 1000);
+            }, stopDelayMs(this.config.stopAfterSec));
         }
         this.restartSoloistIfIdle();
     }
@@ -623,12 +679,24 @@ class SpotifyConnect extends utils.Adapter {
             case 'control.activate':
                 ok = s.command('activate');
                 break;
-            case 'control.volume':
-                ok = s.command('set_volume', { volume: Math.max(0, Math.min(100, Math.round(Number(state.val)))) });
+            case 'control.volume': {
+                const volume = toNumber(state.val);
+                if (volume === null) {
+                    this.log.warn(`Invalid volume ${JSON.stringify(state.val)}: a number from 0 to 100 is expected`);
+                    return;
+                }
+                ok = s.command('set_volume', { volume: Math.max(0, Math.min(100, Math.round(volume))) });
                 break;
-            case 'control.seek':
-                ok = s.command('seek', { position_ms: Math.round(Number(state.val) * 1000) });
+            }
+            case 'control.seek': {
+                const seconds = toNumber(state.val);
+                if (seconds === null) {
+                    this.log.warn(`Invalid position ${JSON.stringify(state.val)}: a number of seconds is expected`);
+                    return;
+                }
+                ok = s.command('seek', { position_ms: Math.round(seconds * 1000) });
                 break;
+            }
             case 'control.shuffle':
                 ok = s.command('set_shuffle', { enabled: !!state.val });
                 break;
@@ -661,10 +729,10 @@ class SpotifyConnect extends utils.Adapter {
         if (!ok) {
             this.log.warn(`Command ${key} not sent: Soloist is not ready`);
         } else if (key.startsWith('control.') && STATES[key]?.role.startsWith('button')) {
-            void this.setState(key, false, true);
+            this.background(this.setState(key, false, true));
         } else if (key === 'control.seek' || key === 'control.playUri') {
             // Soloist reports no result for these, the other values are confirmed by its events
-            void this.setState(key, state.val, true);
+            this.background(this.setState(key, state.val, true));
         }
     }
 
