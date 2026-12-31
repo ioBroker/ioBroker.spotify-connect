@@ -130,6 +130,7 @@
         "stopAfterSec": {
           "type": "number",
           "min": 0,
+          "max": 86400,
           "label": "Stop players after pause (seconds)",
           "xs": 12,
           "sm": 12,

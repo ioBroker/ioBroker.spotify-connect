@@ -57,7 +57,7 @@
     "watch": "tsc -p tsconfig.json --watch",
     "lint": "eslint -c eslint.config.mjs",
     "test:package": "mocha test/package.js --exit",
-    "test:unit": "mocha test/unit.test.js test/pulse-server.test.js --exit",
+    "test:unit": "mocha test/unit.test.js test/main.test.js test/pulse-server.test.js --exit",
     "test:integration": "mocha test/integration.js --exit",
     "test": "npm run build && npm run test:package && npm run test:unit",
     "update-packages": "npx -y npm-check-updates -u",
