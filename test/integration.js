@@ -16,6 +16,7 @@ if (process.platform === 'linux') {
                     const harness = getHarness();
                     const repeat = 'spotify-connect.0.control.repeat';
                     const activate = 'spotify-connect.0.control.activate';
+                    const status = 'spotify-connect.0.player.status';
                     await harness.objects.setObjectAsync(repeat, {
                         type: 'state',
                         common: {
@@ -38,6 +39,11 @@ if (process.platform === 'linux') {
                     await harness.objects.setObjectAsync(activate, {
                         type: 'state',
                         common: { name: 'Activate', type: 'boolean', role: 'button.press', read: false, write: true },
+                        native: {},
+                    });
+                    await harness.objects.setObjectAsync(status, {
+                        type: 'state',
+                        common: { name: 'Status', type: 'string', role: 'media.state', read: true, write: false },
                         native: {},
                     });
                     await harness.startAdapterAndWait();
@@ -65,6 +71,11 @@ if (process.platform === 'linux') {
                     assert.equal(state?.val, 0, 'the old string value is replaced');
                     const button = await harness.objects.getObjectAsync(activate);
                     assert.equal(button?.common.role, 'button');
+                    const text = await harness.objects.getObjectAsync(status);
+                    assert.equal(text?.common.role, 'text', 'player.status is no longer the state of the player');
+                    const player = await harness.objects.getObjectAsync('spotify-connect.0.player.state');
+                    assert.equal(player?.common.role, 'media.state');
+                    assert.equal(player.common.type, 'number');
                 });
             });
         },

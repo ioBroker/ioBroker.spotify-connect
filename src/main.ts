@@ -23,7 +23,7 @@ import { CHANNELS, REPEAT_MODES, STATES } from './lib/states';
 import { StreamServer } from './lib/stream-server';
 import type { Timers } from './lib/timers';
 import { UsedPorts } from './lib/used-resources';
-import { stopDelayMs, toNumber } from './lib/values';
+import { playerState, stopDelayMs, toNumber } from './lib/values';
 
 const DAY = 24 * 3600 * 1000;
 /** Start updating this many days before the build expires. */
@@ -326,6 +326,11 @@ class SpotifyConnect extends utils.Adapter {
         if (this.unloading || !this.pulse) {
             return;
         }
+        // After an expired build both the installation of the new one and the timer of the exit start Soloist
+        if (this.soloist?.running) {
+            this.log.debug('Soloist is already running');
+            return;
+        }
         const dataDir = utils.getAbsoluteInstanceDataDir(this);
         const s = new Soloist(
             {
@@ -393,6 +398,9 @@ class SpotifyConnect extends utils.Adapter {
 
     /** Starts Soloist after a delay that grows until it is connected again */
     private restartSoloistLater(): void {
+        if (this.restartTimer) {
+            this.clearTimeout(this.restartTimer);
+        }
         this.restartTimer = this.setTimeout(() => this.background(this.startSoloist()), this.restartDelay);
         this.restartDelay = Math.min(this.restartDelay * 2, 300_000);
     }
@@ -593,6 +601,7 @@ class SpotifyConnect extends utils.Adapter {
         this.active = active;
         this.updateClock();
         await this.setState('player.status', this.status, true);
+        await this.setState('player.state', playerState(this.status), true);
         await this.setState('info.active', active, true);
 
         const shouldPlay = active && (this.status === 'playing' || this.status === 'buffering');

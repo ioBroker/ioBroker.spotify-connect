@@ -17,3 +17,15 @@ export function toNumber(value: unknown): number | null {
 export function stopDelayMs(seconds: unknown): number {
     return Math.min(Math.max(Number(seconds) || 0, 0), MAX_STOP_AFTER_SEC) * 1000;
 }
+
+/**
+ * The value of `player.state` (role media.state) for a status of Soloist: 0 pause, 1 play, 2 stop.
+ *
+ * @param status idle, playing, paused or buffering
+ */
+export function playerState(status: string): number {
+    if (status === 'playing' || status === 'buffering') {
+        return 1;
+    }
+    return status === 'paused' ? 0 : 2;
+}

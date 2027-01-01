@@ -124,6 +124,22 @@ describe('adapter', () => {
         assert.deepEqual(adapter.written, [{ id: 'control.activate', val: false, ack: true }]);
     });
 
+    it('writes the status as text and as value of the role media.state', async () => {
+        for (const [status, state] of [
+            ['playing', 1],
+            ['buffering', 1],
+            ['paused', 0],
+            ['idle', 2],
+            ['', 2],
+        ]) {
+            adapter.written = [];
+            await adapter.onPlayback(status, false);
+            const value = id => adapter.written.find(w => w.id === id)?.val;
+            assert.equal(value('player.status'), status || 'idle');
+            assert.equal(value('player.state'), state, `state of "${status}"`);
+        }
+    });
+
     it('survives a delay after the pause that is too long for a timer', async () => {
         adapter.config.stopAfterSec = 3_000_000;
         adapter.targetsPlaying = true;
@@ -193,6 +209,62 @@ describe('adapter', () => {
             adapter.soloist.emit('ended');
             await adapter.usedPorts.settled;
             assert.equal(ports.length, 1);
+        });
+
+        describe('that has expired', () => {
+            const { fetch } = globalThis;
+            let started;
+
+            beforeEach(() => {
+                started = 0;
+                Soloist.prototype.start = function () {
+                    started++;
+                    this.proc = { exitCode: null };
+                };
+                globalThis.fetch = async () => new Response(null, { headers: { etag: 'new' } });
+                adapter.soloistVer = { buildTimestamp: 1 };
+                adapter.install = async () => void (adapter.soloistVer = { buildTimestamp: 2 });
+                adapter.updateVersionStates = async () => undefined;
+                adapter.soloistDir = join(__dirname, 'no-such-folder');
+                adapter.restartTimer = undefined;
+            });
+
+            afterEach(() => {
+                globalThis.fetch = fetch;
+                delete adapter.install;
+                delete adapter.updateVersionStates;
+                adapter.soloistVer = undefined;
+            });
+
+            const expire = async () => {
+                await adapter.startSoloist();
+                assert.equal(started, 1);
+                adapter.soloist.proc = undefined;
+                await adapter.onSoloistExit(10);
+                await settle();
+            };
+
+            it('is started once with the new build', async () => {
+                await expire();
+                for (const timer of adapter.timeouts) {
+                    timer.callback();
+                }
+                await settle();
+                assert.equal(started, 2, 'the expired one and the new one');
+                assert.ok(adapter.soloist.running);
+            });
+
+            it('is started again later if there is no new build', async () => {
+                adapter.install = async () => {
+                    throw new Error('offline');
+                };
+                await expire();
+                assert.equal(started, 1);
+                assert.equal(adapter.timeouts.length, 1);
+                adapter.timeouts[0].callback();
+                await settle();
+                assert.equal(started, 2);
+            });
         });
 
         it('tries again if the process cannot be started', async () => {
