@@ -124,7 +124,7 @@ Spotify's official download server on your device.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.3.0 (2027-01-01)
 - (@GermanBluefox) New state `player.state` (role `media.state`: 0 pause, 1 play, 2 stop), so that the device is recognized as a media player. `player.status` stays as text and has the role `text` now
 - (@GermanBluefox) Soloist is no longer started twice after its build expired and a new one was installed
 - (@GermanBluefox) `control.activate` has the role `button`: `button.press` is only for buttons that report a press
@@ -163,16 +163,13 @@ Spotify's official download server on your device.
 - (@GermanBluefox) No restart loop if PipeWire cannot run: the adapter restarts with a growing delay (30s up to 30 min)
 - (@GermanBluefox) Log the output of PipeWire/WirePlumber when they exit, so the reason is visible without debug level
 
-### 0.1.3 (2026-11-07)
-- (@GermanBluefox) Debian 12 / Raspberry Pi OS Bookworm: Soloist is started with a private glibc from Debian 13
-
 Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 
 ## License
 
 MIT License
 
-Copyright (c) 2026 Denis Haev <dogafox@gmail.com>
+Copyright (c) 2026-2027 Denis Haev <dogafox@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
