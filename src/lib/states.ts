@@ -56,6 +56,8 @@ export const CHANNELS: Record<string, Name> = {
 };
 
 const STATUS = { idle: 'idle', playing: 'playing', paused: 'paused', buffering: 'buffering' };
+/** The values of the role media.state */
+const PLAYER_STATE = { 0: 'pause', 1: 'play', 2: 'stop' };
 /** The repeat modes of Spotify; the index is the value of the role media.mode.repeat (0 none, 1 all, 2 one) */
 export const REPEAT_MODES = ['off', 'context', 'track'];
 const REPEAT = { 0: 'off', 1: 'all (playlist, album)', 2: 'one (track)' };
@@ -204,9 +206,29 @@ export const STATES: Record<string, StateDef> = {
             'zh-cn': '播放状态',
         },
         type: 'string',
-        role: 'media.state',
+        role: 'text',
         def: 'idle',
         states: STATUS,
+    },
+    // The type detector recognizes a media player only by a number or boolean with the role media.state
+    'player.state': {
+        name: {
+            en: 'Playback state (pause, play, stop)',
+            de: 'Wiedergabezustand (Pause, Wiedergabe, Stopp)',
+            ru: 'Состояние воспроизведения (пауза, воспроизведение, стоп)',
+            pt: 'Estado da reprodução (pausa, reprodução, parado)',
+            nl: 'Afspeeltoestand (pauze, afspelen, stop)',
+            fr: 'État de lecture (pause, lecture, arrêt)',
+            it: 'Stato di riproduzione (pausa, riproduzione, stop)',
+            es: 'Estado de reproducción (pausa, reproducción, parada)',
+            pl: 'Stan odtwarzania (pauza, odtwarzanie, stop)',
+            uk: 'Стан відтворення (пауза, відтворення, стоп)',
+            'zh-cn': '播放状态（暂停、播放、停止）',
+        },
+        type: 'number',
+        role: 'media.state',
+        def: 2,
+        states: PLAYER_STATE,
     },
     'player.title': {
         name: {

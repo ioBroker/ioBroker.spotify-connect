@@ -82,6 +82,7 @@ Several rooms: create one instance per Spotify Connect device, each with its own
 | `info.soloistVersion`, `info.buildDate`, `info.expiresInDays`       | Installed Soloist build and remaining lifetime        |
 | `info.lastUpdateCheck`, `info.updateError`                          | Result of the last update check                       |
 | `player.status`                                                     | `idle`, `playing`, `paused` or `buffering`            |
+| `player.state`                                                      | 0 pause, 1 play (also while buffering), 2 stop        |
 | `player.title`, `player.artist`, `player.album`, `player.cover`     | Current track                                         |
 | `player.duration`, `player.elapsed`                                 | Duration and position in seconds                      |
 | `player.context`, `player.uri`                                      | Playlist or album, Spotify URI of the track           |
@@ -124,6 +125,8 @@ Spotify's official download server on your device.
     ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (@GermanBluefox) New state `player.state` (role `media.state`: 0 pause, 1 play, 2 stop), so that the device is recognized as a media player. `player.status` stays as text and has the role `text` now
+- (@GermanBluefox) Soloist is no longer started twice after its build expired and a new one was installed
 - (@GermanBluefox) `control.activate` has the role `button`: `button.press` is only for buttons that report a press
 - (@GermanBluefox) The stream port and the Soloist API port are registered as used resources (js-controller 8)
 - (@GermanBluefox) `control.volume` and `control.seek` ignore values that are not a number
