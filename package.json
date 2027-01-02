@@ -27,7 +27,7 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@iobroker/adapter-core": "^3.4.3",
+    "@iobroker/adapter-core": "^3.5.0",
     "ws": "^8.22.1"
   },
   "optionalDependencies": {
